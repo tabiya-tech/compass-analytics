@@ -116,11 +116,33 @@ describe("ABTestComparison", () => {
       />
     );
 
-    // THEN expect placeholders in every row but the exposed users, not the unavailable mark
+    // THEN expect the panel not to be dimmed, since there are no figures to dim
+    expect(screen.getByTestId(DATA_TEST_ID.PANEL)).not.toHaveAttribute("aria-busy");
+    // AND placeholders in every row but the exposed users, not the unavailable mark
     expect(screen.getAllByTestId(DATA_TEST_ID.LOADING)).toHaveLength(
       (screen.getAllByTestId(DATA_TEST_ID.ROW).length - 1) * givenArms.length
     );
     expect(screen.queryByTestId(DATA_TEST_ID.UNAVAILABLE)).not.toBeInTheDocument();
+  });
+
+  it("should dim the figures while they are being refreshed", () => {
+    // GIVEN arms whose figures are being refreshed
+    const givenArms = WELCOME_MESSAGE_ARMS;
+
+    // WHEN the arms are compared
+    render(
+      <ABTestComparison
+        abTests={[WELCOME_MESSAGE_AB_TEST]}
+        selectedABTest={WELCOME_MESSAGE_AB_TEST}
+        onSelectABTest={vi.fn()}
+        arms={givenArms}
+        isLoading
+      />
+    );
+
+    // THEN expect the panel to be marked busy, with the previous figures still shown
+    expect(screen.getByTestId(DATA_TEST_ID.PANEL)).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByTestId(DATA_TEST_ID.LOADING)).not.toBeInTheDocument();
   });
 
   it("should let the user pick among several A/B tests, and only then", () => {

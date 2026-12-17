@@ -69,6 +69,9 @@ export function ABTestComparison({
   isLoading = false,
 }: Readonly<ABTestComparisonProps>) {
   const { t } = useTranslation();
+  // Dims figures being refreshed, like ModuleBody. A first load has none to dim: its placeholders say it's loading,
+  // and the panel keeps full contrast.
+  const isRefreshing = isLoading && arms.some((arm) => arm.buildYourProfile !== null);
 
   const cell = (rowId: RowId, arm: ABTestArmComparison) => {
     if (rowId === "exposed") return <span>{formatNumber(arm.exposedUsers)}</span>;
@@ -98,7 +101,7 @@ export function ABTestComparison({
       title={t("modules.abTests.title")}
       description={t("modules.abTests.description")}
       footnote={selectedABTest.unit === "session" ? t("modules.abTests.sessionFootnote") : undefined}
-      isLoading={isLoading}
+      isLoading={isRefreshing}
       action={
         <Select value={selectedABTest.ab_test_key} onValueChange={onSelectABTest} disabled={abTests.length < 2}>
           <SelectTrigger
