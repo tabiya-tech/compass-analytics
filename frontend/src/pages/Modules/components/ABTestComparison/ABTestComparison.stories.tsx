@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
 import { ABTestComparison, DATA_TEST_ID } from "./ABTestComparison";
-import { COMPASS_LITE_AB_TEST, WELCOME_MESSAGE_AB_TEST, WELCOME_MESSAGE_ARMS } from "./fixtures";
+import { COMPASS_LITE_AB_TEST, GIVEN_ROWS, WELCOME_MESSAGE_AB_TEST, WELCOME_MESSAGE_ARMS } from "./fixtures";
 
 const meta = {
   component: ABTestComparison,
@@ -17,6 +17,8 @@ const meta = {
     abTests: [WELCOME_MESSAGE_AB_TEST],
     selectedABTest: WELCOME_MESSAGE_AB_TEST,
     onSelectABTest: fn(),
+    description: "Build Your Profile for the users exposed to each arm, counted from their first exposure",
+    rows: GIVEN_ROWS,
     arms: WELCOME_MESSAGE_ARMS,
   },
 } satisfies Meta<typeof ABTestComparison>;
@@ -43,9 +45,9 @@ export const SessionBased: Story = {
 };
 
 export const ArmUnavailable: Story = {
-  args: { arms: [WELCOME_MESSAGE_ARMS[0], { ...WELCOME_MESSAGE_ARMS[1], buildYourProfile: null }] },
+  args: { arms: [WELCOME_MESSAGE_ARMS[0], { ...WELCOME_MESSAGE_ARMS[1], figures: null }] },
 };
 
 export const Loading: Story = {
-  args: { arms: WELCOME_MESSAGE_ARMS.map((arm) => ({ ...arm, buildYourProfile: null })), isLoading: true },
+  args: { arms: WELCOME_MESSAGE_ARMS.map((arm) => ({ ...arm, figures: null })), isLoading: true },
 };

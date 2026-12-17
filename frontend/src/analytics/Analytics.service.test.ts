@@ -8,6 +8,8 @@ import type {
   BuildYourProfileResponse,
   CareerExplorerResponse,
   JobReadinessResponse,
+  JobsResponse,
+  ModuleAnalyticsParams,
   ReachResponse,
 } from "@/analytics/analytics.types";
 
@@ -61,6 +63,16 @@ const givenJobReadiness: JobReadinessResponse = {
 };
 
 /** Records how an endpoint was called, so a test can assert on the URL the service built. */
+const givenJobs: JobsResponse = {
+  summary: {
+    jobs_sourced: 1200,
+    profiles_with_matches: 80,
+    profiles_with_matches_percentage: 32,
+    jobs_viewed_per_user: 2.5,
+  },
+  degraded: false,
+};
+
 function captureUrl(path: string, body: JsonBodyType): () => URL {
   let actualUrl: URL | undefined;
   server.use(
@@ -163,18 +175,43 @@ describe("AnalyticsService", () => {
     expect(actual).toEqual(givenBuildYourProfile);
   });
 
-  it("should limit Build Your Profile to an A/B test arm when given one", async () => {
+  /** Each module that can be limited to an A/B test arm: its endpoint, a payload, and how to fetch it. */
+  const AB_TEST_MODULES = [
+    {
+      name: "Build Your Profile",
+      path: "/api/modules/build-your-profile",
+      payload: givenBuildYourProfile,
+      fetch: (params: ModuleAnalyticsParams) => AnalyticsService.getInstance().getBuildYourProfile(params, givenToken),
+    },
+    {
+      name: "Job Readiness",
+      path: "/api/modules/job-readiness",
+      payload: givenJobReadiness,
+      fetch: (params: ModuleAnalyticsParams) => AnalyticsService.getInstance().getJobReadiness(params, givenToken),
+    },
+    {
+      name: "Career Explorer",
+      path: "/api/modules/career-explorer",
+      payload: givenCareerExplorer,
+      fetch: (params: ModuleAnalyticsParams) => AnalyticsService.getInstance().getCareerExplorer(params, givenToken),
+    },
+    {
+      name: "Jobs",
+      path: "/api/modules/jobs",
+      payload: givenJobs,
+      fetch: (params: ModuleAnalyticsParams) => AnalyticsService.getInstance().getJobs(params, givenToken),
+    },
+  ];
+
+  it.each(AB_TEST_MODULES)("should limit $name to an A/B test arm when given one", async ({ path, payload, fetch }) => {
     // GIVEN the module endpoint recording how it was called
-    const actualUrlOf = captureUrl("/api/modules/build-your-profile", givenBuildYourProfile);
+    const actualUrlOf = captureUrl(path, payload);
     // AND an arm of an A/B test
     const givenABTestKey = "welcome_message";
     const givenArm = "FRIENDLY_GREETING";
 
-    // WHEN Build Your Profile is fetched for that arm
-    await AnalyticsService.getInstance().getBuildYourProfile(
-      { ...givenParams, ab_test_key: givenABTestKey, arm: givenArm },
-      givenToken
-    );
+    // WHEN the module is fetched for that arm
+    await fetch({ ...givenParams, ab_test_key: givenABTestKey, arm: givenArm });
 
     // THEN the arm is sent along with the filters
     const actualUrl = actualUrlOf();
@@ -183,12 +220,12 @@ describe("AnalyticsService", () => {
     expect(actualUrl.searchParams.get("institution_id")).toBe(givenParams.institution_id);
   });
 
-  it("should send no A/B test arm to Build Your Profile without one", async () => {
+  it.each(AB_TEST_MODULES)("should send no A/B test arm to $name without one", async ({ path, payload, fetch }) => {
     // GIVEN the module endpoint recording how it was called
-    const actualUrlOf = captureUrl("/api/modules/build-your-profile", givenBuildYourProfile);
+    const actualUrlOf = captureUrl(path, payload);
 
-    // WHEN Build Your Profile is fetched without an arm
-    await AnalyticsService.getInstance().getBuildYourProfile(givenParams, givenToken);
+    // WHEN the module is fetched without an arm
+    await fetch(givenParams);
 
     // THEN no arm is sent
     expect(actualUrlOf().searchParams.has("ab_test_key")).toBe(false);

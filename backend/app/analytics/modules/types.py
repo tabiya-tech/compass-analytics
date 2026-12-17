@@ -22,8 +22,11 @@ UPSTREAM_PATH: dict[str, str] = {
 
 MODULE_KEY_BUILD_YOUR_PROFILE: Literal["build-your-profile"] = "build-your-profile"
 
-#: The modules whose upstream can limit its figures to the users exposed to an arm of an A/B test.
-AB_TEST_FILTERABLE_MODULE_KEYS: frozenset[str] = frozenset({MODULE_KEY_BUILD_YOUR_PROFILE})
+#: The modules whose upstream can limit its figures to the users exposed to an arm of an A/B test. A new module joins
+#: only once its upstream takes the arm, and its repository method passes it on.
+AB_TEST_FILTERABLE_MODULE_KEYS: frozenset[str] = frozenset({
+    MODULE_KEY_BUILD_YOUR_PROFILE, MODULE_KEY_JOB_READINESS, MODULE_KEY_CAREER_EXPLORER, MODULE_KEY_JOBS,
+})
 
 
 class ModuleAnalyticsFilters(AnalyticsFilters):
