@@ -1,5 +1,6 @@
 from fastapi import APIRouter, FastAPI
 
+from app.analytics.ab_tests.routes import add_ab_tests_routes
 from app.analytics.demographics.routes import add_demographics_routes
 from app.analytics.institutions.routes import add_institutions_routes
 from app.analytics.modules.routes import add_modules_routes
@@ -15,4 +16,5 @@ def add_analytics_routes(app: FastAPI, auth: Authentication) -> None:
     add_institutions_routes(router, auth)
     add_modules_routes(router, auth)
     add_demographics_routes(router, auth)
+    add_ab_tests_routes(router, auth)
     app.include_router(router)

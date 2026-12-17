@@ -8,13 +8,13 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from app.analytics.dependencies import get_modules_service
 from app.analytics.modules.errors import UnknownModuleErrorResponse
-from app.analytics.modules.service import IModulesService, UnsupportedModuleError
-from app.analytics.modules.types import ModulesResponse
+from app.analytics.modules.service import ABTestFilterNotSupportedError, IModulesService, UnsupportedModuleError
+from app.analytics.modules.types import ModuleAnalyticsFilters, ModulesResponse
 from app.auth.errors import InvalidTokenErrorResponse
 from app.auth.firebase import Authentication, UserInfo
 from app.casbin.requires import CasbinAPIRouter, make_requires
 from app.errors import ForbiddenInstitutionErrorResponse
-from app.shared.filters import AnalyticsFilters, AudienceSegment, Granularity, LoginMethod, verify_basic_filters
+from app.shared.filters import AudienceSegment, Granularity, LoginMethod, verify_basic_filters
 from app.users.dependencies import get_role_repository, get_user_role_repository
 from app.users.errors import ForbiddenInstitutionError, NotProvisionedForbiddenErrorResponse, UserNotProvisionedError
 from app.users.types import Action, Subject
@@ -29,7 +29,9 @@ def _filters(
     audience_segment: AudienceSegment | None = Query(None),
     login_method: LoginMethod | None = Query(None),
     institution_id: str | None = Query(None, description="Drill down to a single institution"),
-) -> AnalyticsFilters:
+    ab_test_key: str | None = Query(None, description="Limit to the users exposed to an arm of this A/B test (see /ab-tests). Needs `arm`"),
+    arm: str | None = Query(None, description="The arm of `ab_test_key`, counted from each user's first exposure"),
+) -> ModuleAnalyticsFilters:
     return verify_basic_filters({
         "start_date": start_date,
         "end_date": end_date,
@@ -37,7 +39,9 @@ def _filters(
         "audience_segment": audience_segment,
         "login_method": login_method,
         "institution_id": institution_id,
-    })
+        "ab_test_key": ab_test_key,
+        "arm": arm,
+    }, ModuleAnalyticsFilters)
 
 
 def add_modules_routes(router: APIRouter, auth: Authentication) -> None:
@@ -59,7 +63,7 @@ def add_modules_routes(router: APIRouter, auth: Authentication) -> None:
     async def get_module(
         module_key: str = Path(..., description="Which module's analytics to fetch, e.g. 'build-your-profile'."),
         user_info: UserInfo = Depends(get_user_info),
-        filters: AnalyticsFilters = Depends(_filters),
+        filters: ModuleAnalyticsFilters = Depends(_filters),
         service: IModulesService = Depends(get_modules_service),
     ) -> ModulesResponse:
         try:
@@ -68,6 +72,11 @@ def add_modules_routes(router: APIRouter, auth: Authentication) -> None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Unknown module '{module_key}'.",
+            ) from exc
+        except ABTestFilterNotSupportedError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Module '{module_key}' cannot be filtered by an A/B test arm.",
             ) from exc
         except UserNotProvisionedError as exc:
             raise HTTPException(
