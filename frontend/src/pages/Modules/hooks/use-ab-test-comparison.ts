@@ -152,9 +152,10 @@ export function useABTestComparison<M extends ABTestModuleId>(
     let cancelled = false;
     setAreArmsLoading(true);
 
-    (async () => {
+    // Each arm's figures, or null for an arm whose figures could not be loaded.
+    const loadArms = async (): Promise<readonly ABTestArmComparison<T>[]> => {
       const token = await getIdToken();
-      const arms = await Promise.all(
+      return Promise.all(
         selectedABTest.arms.map(async ({ arm, exposed_users }): Promise<ABTestArmComparison<T>> => {
           try {
             const data = await fetchArm(moduleId, filters, { ab_test_key: selectedABTest.ab_test_key, arm }, token);
@@ -166,6 +167,17 @@ export function useABTestComparison<M extends ABTestModuleId>(
           }
         })
       );
+    };
+
+    (async () => {
+      let arms: readonly ABTestArmComparison<T>[];
+      try {
+        arms = await loadArms();
+      } catch (error) {
+        // Without a token, no arm's figures can be loaded: show them all unavailable rather than loading forever.
+        Sentry.captureException(error);
+        arms = selectedABTest.arms.map(({ arm, exposed_users }) => ({ arm, exposedUsers: exposed_users, data: null }));
+      }
       if (!cancelled) {
         setArmsState({ abTestKey: selectedABTest.ab_test_key, arms });
         setAreArmsLoading(false);
