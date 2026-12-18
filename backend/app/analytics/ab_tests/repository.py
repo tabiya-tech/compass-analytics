@@ -29,6 +29,12 @@ class CompassABTestsRepository(IABTestsRepository):
         self._client = http_client
 
     async def get_ab_tests(self, institution_ids: list[str] | None) -> ABTestsResponse:
+        """
+        :param institution_ids: the institutions in scope, or None for every institution. An empty scope is no
+                                institution, so no A/B test: the upstream would read no `institution_ids` as everyone
+        """
+        if institution_ids is not None and not institution_ids:
+            return ABTestsResponse(ab_tests=[], degraded=False)
         params = {INSTITUTION_IDS_PARAM: ",".join(institution_ids)} if institution_ids else {}
 
         try:

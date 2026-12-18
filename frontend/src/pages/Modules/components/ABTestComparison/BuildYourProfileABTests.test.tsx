@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { render, screen, waitFor } from "@/_test_utilities/test-utils";
 import { server } from "@/mocks/server";
+import { AuthContext } from "@/auth/AuthContext";
 import { FiltersProvider } from "@/filters/FiltersContext";
 import { createInitialFilters, type FiltersState } from "@/filters/filters";
 import { formatNumber } from "@/components/charts/chart-scale";
@@ -104,6 +105,31 @@ describe("BuildYourProfileABTests", () => {
     // THEN expect the arms to be shown, with their figures marked unavailable
     expect(await screen.findAllByTestId(DATA_TEST_ID.ARM_HEADER)).toHaveLength(WELCOME_MESSAGE_AB_TEST.arms.length);
     expect((await screen.findAllByTestId(DATA_TEST_ID.UNAVAILABLE)).length).toBeGreaterThan(0);
+  });
+
+  it("should show the arms as unavailable, rather than loading forever, when no token can be had for their figures", async () => {
+    // GIVEN an A/B test with two arms
+    givenABTests([WELCOME_MESSAGE_AB_TEST]);
+    // AND a token for listing the A/B tests, but none afterwards
+    const givenGetIdToken = vi
+      .fn()
+      .mockResolvedValueOnce("some-id-token")
+      .mockRejectedValue(new Error("Not signed in"));
+
+    // WHEN the panel is rendered
+    render(
+      <AuthContext.Provider value={{ user: null, loading: false, getIdToken: givenGetIdToken }}>
+        <FiltersProvider initialFilters={GIVEN_FILTERS}>
+          <BuildYourProfileABTests />
+        </FiltersProvider>
+      </AuthContext.Provider>
+    );
+
+    // THEN expect the arms to be shown with their figures marked unavailable
+    expect(await screen.findAllByTestId(DATA_TEST_ID.ARM_HEADER)).toHaveLength(WELCOME_MESSAGE_AB_TEST.arms.length);
+    expect((await screen.findAllByTestId(DATA_TEST_ID.UNAVAILABLE)).length).toBeGreaterThan(0);
+    // AND no placeholder left loading
+    expect(screen.queryByTestId(DATA_TEST_ID.LOADING)).not.toBeInTheDocument();
   });
 
   it("should list only the A/B tests of the institution drilled down to", async () => {
