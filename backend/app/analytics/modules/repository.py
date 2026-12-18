@@ -21,7 +21,6 @@ from app.analytics.modules.types import (
     ModuleAnalyticsFilters,
     UPSTREAM_PATH,
 )
-from app.shared.filters import AnalyticsFilters
 from common_libs.http_client.base import AsyncHttpClient, HttpClientError
 
 logger = logging.getLogger(__name__)
@@ -81,16 +80,16 @@ class IModulesRepository(ABC):
 
     @abstractmethod
     async def get_job_readiness(
-        self, institution_ids: list[str] | None, filters: AnalyticsFilters
+        self, institution_ids: list[str] | None, filters: ModuleAnalyticsFilters
     ) -> JobReadinessResponse: ...
 
     @abstractmethod
     async def get_career_explorer(
-        self, institution_ids: list[str] | None, filters: AnalyticsFilters
+        self, institution_ids: list[str] | None, filters: ModuleAnalyticsFilters
     ) -> CareerExplorerResponse: ...
 
     @abstractmethod
-    async def get_jobs(self, institution_ids: list[str] | None, filters: AnalyticsFilters) -> JobsResponse: ...
+    async def get_jobs(self, institution_ids: list[str] | None, filters: ModuleAnalyticsFilters) -> JobsResponse: ...
 
 
 class CompassModulesRepository(IModulesRepository):
@@ -144,9 +143,9 @@ class CompassModulesRepository(IModulesRepository):
         return BuildYourProfileResponse(summary=parsed.summary, series=parsed.series, phases=parsed.phases, degraded=False)
 
     async def get_job_readiness(
-        self, institution_ids: list[str] | None, filters: AnalyticsFilters
+        self, institution_ids: list[str] | None, filters: ModuleAnalyticsFilters
     ) -> JobReadinessResponse:
-        params = filters.to_upstream_params(institution_ids)
+        params = {**filters.to_upstream_params(institution_ids), **filters.ab_test_params}
         upstream_path = UPSTREAM_PATH[MODULE_KEY_JOB_READINESS]
 
         try:
@@ -171,9 +170,9 @@ class CompassModulesRepository(IModulesRepository):
             return _empty_job_readiness()
 
     async def get_career_explorer(
-        self, institution_ids: list[str] | None, filters: AnalyticsFilters
+        self, institution_ids: list[str] | None, filters: ModuleAnalyticsFilters
     ) -> CareerExplorerResponse:
-        params = filters.to_upstream_params(institution_ids)
+        params = {**filters.to_upstream_params(institution_ids), **filters.ab_test_params}
         upstream_path = UPSTREAM_PATH[MODULE_KEY_CAREER_EXPLORER]
 
         try:
@@ -201,8 +200,8 @@ class CompassModulesRepository(IModulesRepository):
 
         return CareerExplorerResponse(summary=parsed.to_summary(), top_sectors=parsed.top_sectors, degraded=False)
 
-    async def get_jobs(self, institution_ids: list[str] | None, filters: AnalyticsFilters) -> JobsResponse:
-        params = filters.to_upstream_params(institution_ids)
+    async def get_jobs(self, institution_ids: list[str] | None, filters: ModuleAnalyticsFilters) -> JobsResponse:
+        params = {**filters.to_upstream_params(institution_ids), **filters.ab_test_params}
         upstream_path = UPSTREAM_PATH[MODULE_KEY_JOBS]
 
         try:

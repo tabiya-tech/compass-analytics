@@ -526,9 +526,14 @@
     },
     "abTests": {
       "title": "Compare A/B test arms",
-      "description": "Build Your Profile for the users exposed to each arm, counted from their first exposure",
+      "description": {
+        "build-your-profile": "Build Your Profile for the users exposed to each arm, counted from their first exposure",
+        "job-readiness": "Job Readiness for the users exposed to each arm, counting the modules they started from their first exposure",
+        "career-explorer": "Career Explorer for the users exposed to each arm, counted from their first exposure",
+        "jobs": "Jobs for the users exposed to each arm, counting their matches and views since their first exposure"
+      },
       "select": "A/B test",
-      "caption": "Build Your Profile figures for each arm of the {{abTest}} A/B test",
+      "caption": "Figures for each arm of the {{abTest}} A/B test",
       "figure": "Figure",
       "share": "{{share}}%",
       "unavailable": "—",
@@ -539,7 +544,19 @@
         "experiences": "Reached experiences · % of started",
         "skills": "Reached skills · % of started",
         "completed": "Completed · % of started",
-        "avgTime": "Avg time to complete"
+        "avgTime": "Avg time to complete",
+        "startedAModule": "Started a module · % of exposed",
+        "subModuleCompleted": "{{name}} completed · % of started",
+        "careerExplorer": {
+          "started": "Started · % of exposed",
+          "returned": "Came back · % of started",
+          "prioritySectors": "Asked about a priority sector · % of started",
+          "otherSectors": "Asked about another sector · % of started"
+        },
+        "jobs": {
+          "profilesWithMatches": "Matched to jobs · % of exposed",
+          "jobsViewedPerUser": "Listings opened per user who opened one"
+        }
       }
     },
     "jobReadiness": {

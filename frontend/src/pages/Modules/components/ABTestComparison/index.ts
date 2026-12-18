@@ -1,2 +1,2 @@
 export * from "./ABTestComparison";
-export * from "./BuildYourProfileABTests";
+export * from "./ModuleABTests";

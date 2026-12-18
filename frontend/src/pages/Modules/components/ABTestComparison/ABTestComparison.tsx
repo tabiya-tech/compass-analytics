@@ -1,11 +1,10 @@
 import { useTranslation } from "react-i18next";
-import type { ABTest, BuildYourProfileResponse, ConversationPhaseReach } from "@/analytics/analytics.types";
-import { formatMinutesDuration, formatNumber, percentageOf } from "@/components/charts/chart-scale";
+import type { ABTest } from "@/analytics/analytics.types";
+import { formatNumber } from "@/components/charts/chart-scale";
 import { Panel } from "@/components/shared/Panel";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { ABTestArmComparison } from "@/pages/Modules/hooks/use-ab-test-comparison";
 
 const uniqueId = "c3f1a8d2-5b47-4e96-8a0c-2d7e91b4f650";
 
@@ -18,73 +17,71 @@ export const DATA_TEST_ID = {
   LOADING: `ab-test-comparison-loading-${uniqueId}`,
 };
 
-export interface ABTestComparisonProps {
-  abTests: readonly ABTest[];
-  selectedABTest: ABTest;
-  onSelectABTest: (abTestKey: string) => void;
-  arms: readonly ABTestArmComparison[];
-  isLoading?: boolean;
-}
+/** The id of the row of exposed users, which every comparison starts with. */
+export const EXPOSED_ROW_ID = "exposed";
 
-type RowId = "exposed" | "started" | "experiences" | "skills" | "completed" | "avgTime";
-
-/** One row of the comparison: an arm's figure, and its share of the row's base, if it has one. */
-interface Figure {
+/** An arm's figure in one row, and its share of the row's base, if it has one. */
+export interface Figure {
   value: string;
   share?: number;
 }
 
-function reached(buildYourProfile: BuildYourProfileResponse, phaseId: ConversationPhaseReach["id"]): number {
-  return buildYourProfile.phases.find((phase) => phase.id === phaseId)?.reached ?? 0;
+/** A row of the comparison, after the exposed users. */
+export interface ABTestComparisonRow {
+  id: string;
+  label: string;
 }
 
-/** Drop-off shows as the shares of those who started that reached each later stage. */
-function figureOf(rowId: Exclude<RowId, "exposed">, buildYourProfile: BuildYourProfileResponse): Figure {
-  const { summary } = buildYourProfile;
-  switch (rowId) {
-    case "started":
-      return { value: formatNumber(summary.started_users), share: Math.round(summary.started_percentage) };
-    case "experiences":
-    case "skills":
-    case "completed": {
-      const count = rowId === "completed" ? summary.completed_users : reached(buildYourProfile, rowId);
-      return { value: formatNumber(count), share: percentageOf(count, summary.started_users) };
-    }
-    case "avgTime":
-      return { value: formatMinutesDuration(summary.avg_completion_minutes) };
-  }
+/** One arm of the A/B test: its exposed users, and its figure in each row. */
+export interface ABTestComparisonArm {
+  arm: string;
+  exposedUsers: number;
+  /** By row id. Null when the arm's figures are loading, or could not be loaded. */
+  figures: Readonly<Record<string, Figure>> | null;
 }
 
-const ROWS: readonly RowId[] = ["exposed", "started", "experiences", "skills", "completed", "avgTime"];
+export interface ABTestComparisonProps {
+  abTests: readonly ABTest[];
+  selectedABTest: ABTest;
+  onSelectABTest: (abTestKey: string) => void;
+  /** What the figures are, e.g. the module they come from. */
+  description: string;
+  rows: readonly ABTestComparisonRow[];
+  arms: readonly ABTestComparisonArm[];
+  isLoading?: boolean;
+}
 
 /**
- * Build Your Profile, arm by arm, for one A/B test: how many users each arm reached, and how far they got. Each arm
- * counts only its exposed users, from their first exposure, so the arms compare like for like.
+ * A module's figures, arm by arm, for one A/B test: how many users each arm reached, then the rows. Each arm counts only
+ * its exposed users, from their first exposure, so the arms compare like for like.
  */
 export function ABTestComparison({
   abTests,
   selectedABTest,
   onSelectABTest,
+  description,
+  rows,
   arms,
   isLoading = false,
 }: Readonly<ABTestComparisonProps>) {
   const { t } = useTranslation();
   // Dims figures being refreshed, like ModuleBody. A first load has none to dim: its placeholders say it's loading,
   // and the panel keeps full contrast.
-  const isRefreshing = isLoading && arms.some((arm) => arm.buildYourProfile !== null);
+  const isRefreshing = isLoading && arms.some((arm) => arm.figures !== null);
 
-  const cell = (rowId: RowId, arm: ABTestArmComparison) => {
-    if (rowId === "exposed") return <span>{formatNumber(arm.exposedUsers)}</span>;
-    if (!arm.buildYourProfile) {
-      return isLoading ? (
-        <Skeleton data-testid={DATA_TEST_ID.LOADING} className="ml-auto h-4 w-12" />
-      ) : (
-        <span data-testid={DATA_TEST_ID.UNAVAILABLE} className="text-muted-foreground">
-          {t("modules.abTests.unavailable")}
-        </span>
-      );
+  const unavailable = (
+    <span data-testid={DATA_TEST_ID.UNAVAILABLE} className="text-muted-foreground">
+      {t("modules.abTests.unavailable")}
+    </span>
+  );
+
+  const cell = (rowId: string, arm: ABTestComparisonArm) => {
+    if (rowId === EXPOSED_ROW_ID) return <span>{formatNumber(arm.exposedUsers)}</span>;
+    if (!arm.figures) {
+      return isLoading ? <Skeleton data-testid={DATA_TEST_ID.LOADING} className="ml-auto h-4 w-12" /> : unavailable;
     }
-    const figure = figureOf(rowId, arm.buildYourProfile);
+    const figure = arm.figures[rowId];
+    if (!figure) return unavailable;
     return (
       <span>
         {figure.value}
@@ -95,11 +92,16 @@ export function ABTestComparison({
     );
   };
 
+  const allRows: readonly ABTestComparisonRow[] = [
+    { id: EXPOSED_ROW_ID, label: t("modules.abTests.rows.exposed") },
+    ...rows,
+  ];
+
   return (
     <Panel
       testId={DATA_TEST_ID.PANEL}
       title={t("modules.abTests.title")}
-      description={t("modules.abTests.description")}
+      description={description}
       footnote={selectedABTest.unit === "session" ? t("modules.abTests.sessionFootnote") : undefined}
       isLoading={isRefreshing}
       action={
@@ -136,12 +138,12 @@ export function ABTestComparison({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {ROWS.map((rowId) => (
-            <TableRow key={rowId} data-testid={DATA_TEST_ID.ROW} data-row={rowId}>
-              <TableCell className="text-muted-foreground">{t(`modules.abTests.rows.${rowId}`)}</TableCell>
+          {allRows.map((row) => (
+            <TableRow key={row.id} data-testid={DATA_TEST_ID.ROW} data-row={row.id}>
+              <TableCell className="text-muted-foreground">{row.label}</TableCell>
               {arms.map((arm) => (
                 <TableCell key={arm.arm} className="text-right tabular-nums">
-                  {cell(rowId, arm)}
+                  {cell(row.id, arm)}
                 </TableCell>
               ))}
             </TableRow>

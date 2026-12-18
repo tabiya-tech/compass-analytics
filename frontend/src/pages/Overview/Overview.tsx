@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Activity, Clock, Users } from "lucide-react";
-import { MODULE_IDS, useAccess, type AccessScope } from "@/access/AccessContext";
+import { useAccess, type AccessScope } from "@/access/AccessContext";
 import { Sparkline } from "@/components/charts/Sparkline";
 import { formatNumber } from "@/components/charts/chart-scale";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -13,7 +13,7 @@ import { ReachOverTimePanel } from "@/pages/Overview/components/ReachOverTimePan
 import type { OverviewMetricsResponse, MetricsScope } from "@/pages/Overview/overview.types";
 import { useOverviewMetrics } from "@/pages/Overview/hooks/use-overview-metrics";
 import { useDemographics } from "@/pages/Overview/hooks/use-demographics";
-import { BuildYourProfileABTests } from "@/pages/Modules/components/ABTestComparison";
+import { ModuleABTests } from "@/pages/Modules/components/ABTestComparison";
 import { ModuleBody } from "@/pages/Modules/components/ModuleBody";
 import { ModuleHeader } from "@/pages/Modules/components/ModuleHeader";
 import { useModuleMetrics } from "@/pages/Modules/hooks/use-module-metrics";
@@ -192,7 +192,7 @@ export function Overview() {
         <section data-testid={DATA_TEST_ID.INLINE_MODULE} data-module={inlineModule.moduleId} className="grid gap-6">
           <ModuleHeader moduleId={inlineModule.moduleId} />
           <ModuleBody metrics={inlineModule} isLoading={moduleMetrics.isModuleLoading(inlineModule.moduleId)} />
-          {inlineModule.moduleId === MODULE_IDS.BUILD_YOUR_PROFILE && <BuildYourProfileABTests />}
+          <ModuleABTests moduleId={inlineModule.moduleId} />
         </section>
       )}
     </div>

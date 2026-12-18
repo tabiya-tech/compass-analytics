@@ -117,24 +117,22 @@ export class AnalyticsService {
     return this._fetch<DemographicsResponse>("/demographics", token, this._demographicsQueryParams(params));
   }
 
+  /** With `ab_test_key` and `arm` of a user-based A/B test, only for the users exposed to that arm. */
   async getJobReadiness(
-    params: AnalyticsParams,
+    params: ModuleAnalyticsParams,
     token: string,
     options?: { signal?: AbortSignal }
   ): Promise<JobReadinessResponse> {
-    return this._fetch<JobReadinessResponse>(
-      "/modules/job-readiness",
-      token,
-      this._analyticsQueryParams(params),
-      options
-    );
+    return this._fetch<JobReadinessResponse>("/modules/job-readiness", token, this._moduleQueryParams(params), options);
   }
 
-  async getCareerExplorer(params: AnalyticsParams, token: string): Promise<CareerExplorerResponse> {
-    return this._fetch<CareerExplorerResponse>("/modules/career-explorer", token, this._analyticsQueryParams(params));
+  /** With `ab_test_key` and `arm` of a user-based A/B test, only for the users exposed to that arm. */
+  async getCareerExplorer(params: ModuleAnalyticsParams, token: string): Promise<CareerExplorerResponse> {
+    return this._fetch<CareerExplorerResponse>("/modules/career-explorer", token, this._moduleQueryParams(params));
   }
 
-  async getJobs(params: AnalyticsParams, token: string): Promise<JobsResponse> {
-    return this._fetch<JobsResponse>("/modules/jobs", token, this._analyticsQueryParams(params));
+  /** With `ab_test_key` and `arm` of a user-based A/B test, only for the users exposed to that arm. */
+  async getJobs(params: ModuleAnalyticsParams, token: string): Promise<JobsResponse> {
+    return this._fetch<JobsResponse>("/modules/jobs", token, this._moduleQueryParams(params));
   }
 }
