@@ -2,11 +2,13 @@
 End-to-end tests for GET /api/modules/{module_key}.
 """
 import json
+from datetime import date
 
 import httpx
 import jwt as pyjwt
 import pytest
 
+from app.analytics.modules.types import ModuleAnalyticsFilters
 from app.shared.filters import AudienceSegment
 from typing import get_args
 
@@ -819,3 +821,73 @@ class TestModulesDoesNotAffectReach:
 
         # THEN it still responds successfully — adding module_key support left it unaffected
         assert actual_response.status_code == 200
+
+
+class TestModulesABTestArmFilter:
+    async def test_forwards_the_ab_test_arm_to_upstream_for_build_your_profile(self, byp_recording_upstream):
+        # GIVEN an arm of an A/B test
+        given_ab_test_key, given_arm = "welcome_message", "FRIENDLY"
+        client, transport = byp_recording_upstream
+
+        # WHEN Build Your Profile is requested for that arm
+        actual_response = await client.get(
+            _module_url("build-your-profile", "2026-01-01", "2026-06-30", ab_test_key=given_ab_test_key, arm=given_arm),
+            headers=_AUTH_HEADER,
+        )
+
+        # THEN expect the upstream Compass call to be limited to the arm
+        assert actual_response.status_code == 200
+        assert transport.upstream_params["ab_test_key"] == given_ab_test_key
+        assert transport.upstream_params["arm"] == given_arm
+
+    async def test_sends_no_ab_test_arm_upstream_without_one(self, byp_recording_upstream):
+        # GIVEN no A/B test arm
+        client, transport = byp_recording_upstream
+
+        # WHEN Build Your Profile is requested
+        await client.get(_module_url("build-your-profile", "2026-01-01", "2026-06-30"), headers=_AUTH_HEADER)
+
+        # THEN expect the upstream Compass call not to be limited to an arm
+        assert "ab_test_key" not in transport.upstream_params
+        assert "arm" not in transport.upstream_params
+
+    @pytest.mark.parametrize("given_ab_test_params", [{"ab_test_key": "welcome_message"}, {"arm": "FRIENDLY"}])
+    async def test_returns_422_when_only_one_of_ab_test_key_and_arm_is_given(
+        self, client_never_calls_upstream, given_ab_test_params
+    ):
+        # GIVEN an A/B test key without an arm, or an arm without a key
+
+        # WHEN Build Your Profile is requested with it
+        actual_response = await client_never_calls_upstream.get(
+            _module_url("build-your-profile", "2026-01-01", "2026-06-30", **given_ab_test_params), headers=_AUTH_HEADER
+        )
+
+        # THEN expect the request to be refused before the upstream is called
+        assert actual_response.status_code == 422
+
+    @pytest.mark.parametrize("given_module_key", ["job-readiness", "career-explorer", "jobs"])
+    async def test_returns_422_for_a_module_that_cannot_be_filtered_by_an_arm(
+        self, client_never_calls_upstream, given_module_key
+    ):
+        # GIVEN a module whose upstream cannot limit its figures to an A/B test arm
+
+        # WHEN it is requested for an arm
+        actual_response = await client_never_calls_upstream.get(
+            _module_url(given_module_key, "2026-01-01", "2026-06-30", ab_test_key="welcome_message", arm="FRIENDLY"),
+            headers=_AUTH_HEADER,
+        )
+
+        # THEN expect the request to be refused, rather than everyone's figures shown as the arm's
+        assert actual_response.status_code == 422
+
+    def test_never_forwards_an_ab_test_arm_from_the_shared_filters(self):
+        # GIVEN filters with an A/B test arm
+        given_filters = ModuleAnalyticsFilters(start_date=date(2026, 1, 1), end_date=date(2026, 6, 30), granularity="month",
+                                               ab_test_key="welcome_message", arm="FRIENDLY")
+
+        # WHEN they are rendered for an upstream call that takes the shared filters only
+        actual_params = given_filters.to_upstream_params(None)
+
+        # THEN expect the arm not to be in them
+        assert "ab_test_key" not in actual_params
+        assert "arm" not in actual_params

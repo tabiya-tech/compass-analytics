@@ -524,6 +524,24 @@
         }
       }
     },
+    "abTests": {
+      "title": "Compare A/B test arms",
+      "description": "Build Your Profile for the users exposed to each arm, counted from their first exposure",
+      "select": "A/B test",
+      "caption": "Build Your Profile figures for each arm of the {{abTest}} A/B test",
+      "figure": "Figure",
+      "share": "{{share}}%",
+      "unavailable": "—",
+      "sessionFootnote": "Arms are assigned per conversation: a user counts in each arm they had a session in",
+      "rows": {
+        "exposed": "Exposed users",
+        "started": "Started · % of exposed",
+        "experiences": "Reached experiences · % of started",
+        "skills": "Reached skills · % of started",
+        "completed": "Completed · % of started",
+        "avgTime": "Avg time to complete"
+      }
+    },
     "jobReadiness": {
       "progress": {
         "title": "Module starts vs. completions",

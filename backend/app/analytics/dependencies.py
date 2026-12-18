@@ -1,6 +1,8 @@
 import asyncio
 import logging
 
+from app.analytics.ab_tests.repository import CompassABTestsRepository
+from app.analytics.ab_tests.service import ABTestsService, IABTestsService
 from app.analytics.demographics.repository import CompassDemographicsRepository
 from app.analytics.demographics.service import DemographicsService, IDemographicsService
 from app.analytics.institutions.repository import CompassInstitutionsRepository
@@ -136,3 +138,31 @@ async def close_demographics_service() -> None:
         _demographics_http_client = None
     _demographics_service_singleton = None
 
+
+
+_ab_tests_lock = asyncio.Lock()
+_ab_tests_service_singleton: IABTestsService | None = None
+_ab_tests_http_client: AsyncHttpClient | None = None
+
+
+async def get_ab_tests_service() -> IABTestsService:
+    global _ab_tests_service_singleton, _ab_tests_http_client
+    if _ab_tests_service_singleton is None:
+        async with _ab_tests_lock:
+            if _ab_tests_service_singleton is None:
+                _ab_tests_http_client = _build_compass_http_client()
+                user_service = await get_user_service()
+                _ab_tests_service_singleton = ABTestsService(
+                    repository=CompassABTestsRepository(_ab_tests_http_client),
+                    user_service=user_service,
+                )
+    return _ab_tests_service_singleton
+
+
+async def close_ab_tests_service() -> None:
+    """Close the outbound HTTP client and reset the singleton (called on shutdown)."""
+    global _ab_tests_service_singleton, _ab_tests_http_client
+    if _ab_tests_http_client is not None:
+        await _ab_tests_http_client.close()
+        _ab_tests_http_client = None
+    _ab_tests_service_singleton = None
