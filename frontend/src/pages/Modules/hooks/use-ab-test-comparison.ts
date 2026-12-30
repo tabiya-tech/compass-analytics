@@ -32,6 +32,9 @@ export interface ABTestComparisonResult {
   selectABTest: (abTestKey: string) => void;
 }
 
+/** The A/B tests listed for an institution (undefined for every institution in scope). */
+type ListingState = { institutionId: string | undefined; abTests: readonly ABTest[] } | "loading" | "none";
+
 type ArmsState = { abTestKey: string; arms: readonly ABTestArmComparison[] } | null;
 
 /**
@@ -42,7 +45,7 @@ export function useABTestComparison(): ABTestComparisonResult {
   const { getIdToken } = useAuth();
   const { filters } = useFilters();
   const institutionId = filters.institutionDrillDownId ?? undefined;
-  const [abTests, setABTests] = useState<readonly ABTest[] | "loading" | "none">("loading");
+  const [listing, setListing] = useState<ListingState>("loading");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [armsState, setArmsState] = useState<ArmsState>(null);
   const [areArmsLoading, setAreArmsLoading] = useState(false);
@@ -53,10 +56,11 @@ export function useABTestComparison(): ABTestComparisonResult {
       try {
         const token = await getIdToken();
         const response = await AnalyticsService.getInstance().getABTests({ institution_id: institutionId }, token);
-        if (!cancelled) setABTests(response.ab_tests.length > 0 ? response.ab_tests : "none");
+        if (!cancelled)
+          setListing(response.ab_tests.length > 0 ? { institutionId, abTests: response.ab_tests } : "none");
       } catch (error) {
         Sentry.captureException(error);
-        if (!cancelled) setABTests("none");
+        if (!cancelled) setListing("none");
       }
     })();
     return () => {
@@ -64,11 +68,14 @@ export function useABTestComparison(): ABTestComparisonResult {
     };
   }, [getIdToken, institutionId]);
 
-  const selectedABTest =
-    typeof abTests === "string" ? null : (abTests.find((abTest) => abTest.ab_test_key === selectedKey) ?? abTests[0]);
+  const abTests = typeof listing === "string" ? [] : listing.abTests;
+  const selectedABTest = abTests.find((abTest) => abTest.ab_test_key === selectedKey) ?? abTests[0];
+  // After the institution changes, the previous one's listing stays on screen until the new one is in.
+  const isListingStale = typeof listing !== "string" && listing.institutionId !== institutionId;
 
   useEffect(() => {
-    if (!selectedABTest) return;
+    // The listing holds each arm's exposed users: another institution's would be shown beside this one's figures.
+    if (!selectedABTest || isListingStale) return;
     let cancelled = false;
     setAreArmsLoading(true);
 
@@ -129,12 +136,12 @@ export function useABTestComparison(): ABTestComparisonResult {
     return () => {
       cancelled = true;
     };
-  }, [getIdToken, selectedABTest, institutionId, filters.audienceSegment, filters.loginMethod]);
+  }, [getIdToken, selectedABTest, isListingStale, institutionId, filters.audienceSegment, filters.loginMethod]);
 
   let state: ABTestComparisonState;
-  if (abTests === "loading") {
+  if (listing === "loading") {
     state = { status: "loading" };
-  } else if (abTests === "none" || !selectedABTest) {
+  } else if (listing === "none" || !selectedABTest) {
     state = { status: "none" };
   } else {
     // Until the selected A/B test's arms load, show them without figures rather than another test's.
@@ -146,7 +153,7 @@ export function useABTestComparison(): ABTestComparisonResult {
             exposedUsers: exposed_users,
             buildYourProfile: null,
           }));
-    state = { status: "success", abTests, selectedABTest, arms, isLoading: areArmsLoading };
+    state = { status: "success", abTests, selectedABTest, arms, isLoading: areArmsLoading || isListingStale };
   }
 
   return { state, selectABTest: setSelectedKey };
