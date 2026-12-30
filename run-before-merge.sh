@@ -54,6 +54,17 @@ function printError() {
   printf "${red}$(getSpaces "${txt}")${NC}\n"
 }
 
+# Enables the repository's commit-msg hook (see CONTRIBUTING.md), so contributors don't
+# need a separate setup step for it.
+function enableGitHooks() {
+  if [ "$(git config --get core.hooksPath)" != ".githooks" ]; then
+    git config core.hooksPath .githooks && echo "Enabled the repository's git hooks (core.hooksPath=.githooks)."
+  fi
+}
+
+cd "$(dirname "$0")" || exit 1
+enableGitHooks || exit 1
+
 PS3="Select what you want to build and test: "
 
 # NOTE: iac is not implemented yet. Add a function for it here (following the
