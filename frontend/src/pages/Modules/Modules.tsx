@@ -1,12 +1,12 @@
 import { Navigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { MODULE_IDS, useAccess } from "@/access/AccessContext";
+import { useAccess } from "@/access/AccessContext";
 import { routerPaths } from "@/app/routerPaths";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ScreenHead } from "@/components/shared/ScreenHead";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { BuildYourProfileABTests } from "@/pages/Modules/components/ABTestComparison";
+import { ModuleABTests } from "@/pages/Modules/components/ABTestComparison";
 import { ModuleBody } from "@/pages/Modules/components/ModuleBody";
 import { ModuleHeader } from "@/pages/Modules/components/ModuleHeader";
 import { ModuleTimeline } from "@/pages/Modules/components/ModuleTimeline";
@@ -107,7 +107,7 @@ export function Modules() {
         >
           <ModuleHeader moduleId={module.moduleId} />
           <ModuleBody metrics={module} isLoading={isModuleLoading(module.moduleId)} />
-          {module.moduleId === MODULE_IDS.BUILD_YOUR_PROFILE && <BuildYourProfileABTests />}
+          <ModuleABTests moduleId={module.moduleId} />
         </section>
       ))}
     </div>

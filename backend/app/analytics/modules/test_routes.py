@@ -8,6 +8,7 @@ import httpx
 import jwt as pyjwt
 import pytest
 
+from app.analytics.modules import service as modules_service
 from app.analytics.modules.types import ModuleAnalyticsFilters
 from app.shared.filters import AudienceSegment
 from typing import get_args
@@ -175,12 +176,6 @@ async def client_malformed(make_modules_client):
 @pytest.fixture()
 async def client_never_calls_upstream(make_modules_client):
     return await make_modules_client(_never_called_transport())
-
-
-@pytest.fixture()
-async def byp_recording_upstream(make_modules_client):
-    transport = _RecordingTransport(_STUB_BYP_PAYLOAD)
-    return await make_modules_client(transport), transport
 
 
 @pytest.fixture()
@@ -823,15 +818,32 @@ class TestModulesDoesNotAffectReach:
         assert actual_response.status_code == 200
 
 
+# What each module's upstream Compass endpoint answers.
+_STUB_PAYLOAD_OF_MODULE = {
+    "build-your-profile": _STUB_BYP_PAYLOAD,
+    "job-readiness": _STUB_JOB_READINESS_PAYLOAD,
+    "career-explorer": _STUB_CAREER_EXPLORER_PAYLOAD,
+    "jobs": _STUB_JOBS_PAYLOAD,
+}
+
+
+@pytest.fixture()
+async def module_recording_upstream(request, make_modules_client):
+    """:return: the module key (the fixture's param), a client, and the transport recording the module's upstream call"""
+    transport = _RecordingTransport(_STUB_PAYLOAD_OF_MODULE[request.param])
+    return request.param, await make_modules_client(transport), transport
+
+
 class TestModulesABTestArmFilter:
-    async def test_forwards_the_ab_test_arm_to_upstream_for_build_your_profile(self, byp_recording_upstream):
+    @pytest.mark.parametrize("module_recording_upstream", list(_STUB_PAYLOAD_OF_MODULE), indirect=True)
+    async def test_forwards_the_ab_test_arm_to_upstream(self, module_recording_upstream):
         # GIVEN an arm of an A/B test
         given_ab_test_key, given_arm = "welcome_message", "FRIENDLY"
-        client, transport = byp_recording_upstream
+        given_module_key, client, transport = module_recording_upstream
 
-        # WHEN Build Your Profile is requested for that arm
+        # WHEN the module is requested for that arm
         actual_response = await client.get(
-            _module_url("build-your-profile", "2026-01-01", "2026-06-30", ab_test_key=given_ab_test_key, arm=given_arm),
+            _module_url(given_module_key, "2026-01-01", "2026-06-30", ab_test_key=given_ab_test_key, arm=given_arm),
             headers=_AUTH_HEADER,
         )
 
@@ -840,12 +852,13 @@ class TestModulesABTestArmFilter:
         assert transport.upstream_params["ab_test_key"] == given_ab_test_key
         assert transport.upstream_params["arm"] == given_arm
 
-    async def test_sends_no_ab_test_arm_upstream_without_one(self, byp_recording_upstream):
+    @pytest.mark.parametrize("module_recording_upstream", list(_STUB_PAYLOAD_OF_MODULE), indirect=True)
+    async def test_sends_no_ab_test_arm_upstream_without_one(self, module_recording_upstream):
         # GIVEN no A/B test arm
-        client, transport = byp_recording_upstream
+        given_module_key, client, transport = module_recording_upstream
 
-        # WHEN Build Your Profile is requested
-        await client.get(_module_url("build-your-profile", "2026-01-01", "2026-06-30"), headers=_AUTH_HEADER)
+        # WHEN the module is requested
+        await client.get(_module_url(given_module_key, "2026-01-01", "2026-06-30"), headers=_AUTH_HEADER)
 
         # THEN expect the upstream Compass call not to be limited to an arm
         assert "ab_test_key" not in transport.upstream_params
@@ -865,15 +878,14 @@ class TestModulesABTestArmFilter:
         # THEN expect the request to be refused before the upstream is called
         assert actual_response.status_code == 422
 
-    @pytest.mark.parametrize("given_module_key", ["job-readiness", "career-explorer", "jobs"])
-    async def test_returns_422_for_a_module_that_cannot_be_filtered_by_an_arm(
-        self, client_never_calls_upstream, given_module_key
-    ):
+    async def test_returns_422_for_a_module_that_cannot_be_filtered_by_an_arm(self, client_never_calls_upstream,
+                                                                                monkeypatch):
         # GIVEN a module whose upstream cannot limit its figures to an A/B test arm
+        monkeypatch.setattr(modules_service, "AB_TEST_FILTERABLE_MODULE_KEYS", frozenset({"build-your-profile"}))
 
         # WHEN it is requested for an arm
         actual_response = await client_never_calls_upstream.get(
-            _module_url(given_module_key, "2026-01-01", "2026-06-30", ab_test_key="welcome_message", arm="FRIENDLY"),
+            _module_url("jobs", "2026-01-01", "2026-06-30", ab_test_key="welcome_message", arm="FRIENDLY"),
             headers=_AUTH_HEADER,
         )
 
