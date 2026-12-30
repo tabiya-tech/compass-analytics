@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { http, HttpResponse, type JsonBodyType } from "msw";
-import { render, screen, waitFor } from "@/_test_utilities/test-utils";
+import { delay, http, HttpResponse, type JsonBodyType } from "msw";
+import { render, screen, userEvent, waitFor } from "@/_test_utilities/test-utils";
 import { server } from "@/mocks/server";
 import { AuthContext } from "@/auth/AuthContext";
 import { MODULE_IDS } from "@/access/AccessContext";
-import { FiltersProvider } from "@/filters/FiltersContext";
+import { FiltersProvider, useFilters } from "@/filters/FiltersContext";
 import { createInitialFilters, type FiltersState } from "@/filters/filters";
 import { formatNumber } from "@/components/charts/chart-scale";
 import { MODULES_API_BASE } from "@/pages/Modules/services/ModuleMetrics.service";
@@ -59,6 +59,12 @@ async function findRow(rowId: string): Promise<HTMLElement> {
 
 function rowOf(rowId: string): HTMLElement | undefined {
   return screen.queryAllByTestId(DATA_TEST_ID.ROW).find((row) => row.dataset.row === rowId);
+}
+
+/** Drills down to an institution, as the filter bar does. */
+function DrillDownButton({ institutionId }: Readonly<{ institutionId: string }>) {
+  const { patchFilters } = useFilters();
+  return <button onClick={() => patchFilters({ institutionDrillDownId: institutionId })}>Drill down</button>;
 }
 
 describe("ModuleABTests", () => {
@@ -225,5 +231,52 @@ describe("ModuleABTests", () => {
     // THEN expect the A/B tests to have been asked for that institution
     await waitFor(() => expect(requests).toHaveLength(1));
     expect(requests[0].get("institution_id")).toBe(givenInstitutionId);
+  });
+
+  it("should wait for the institution's own A/B tests before loading its arms' figures", async () => {
+    // GIVEN an institution where fewer users were exposed to each arm than overall
+    const givenInstitutionId = "inst-1";
+    const givenExposedUsers = 17;
+    const givenInstitutionABTest = {
+      ...WELCOME_MESSAGE_AB_TEST,
+      arms: WELCOME_MESSAGE_AB_TEST.arms.map(({ arm }) => ({ arm, exposed_users: givenExposedUsers })),
+    };
+    // AND a record of what is asked for the institution, whose A/B tests take a while to be listed
+    const institutionEvents: string[] = [];
+    server.use(
+      http.get("/api/ab-tests", async ({ request }) => {
+        if (new URL(request.url).searchParams.get("institution_id") !== givenInstitutionId) {
+          return HttpResponse.json({ ab_tests: [WELCOME_MESSAGE_AB_TEST], degraded: false });
+        }
+        await delay(50);
+        institutionEvents.push("A/B tests listed");
+        return HttpResponse.json({ ab_tests: [givenInstitutionABTest], degraded: false });
+      }),
+      http.get(`${MODULES_API_BASE}/build-your-profile`, ({ request }) => {
+        if (new URL(request.url).searchParams.get("institution_id") === givenInstitutionId) {
+          institutionEvents.push("figures asked for");
+        }
+        return HttpResponse.json(buildYourProfileOf(10, 5, 20));
+      })
+    );
+    // AND the panel shown for every institution
+    render(
+      <FiltersProvider initialFilters={GIVEN_FILTERS}>
+        <DrillDownButton institutionId={givenInstitutionId} />
+        <ModuleABTests moduleId={MODULE_IDS.BUILD_YOUR_PROFILE} />
+      </FiltersProvider>
+    );
+    await screen.findAllByTestId(DATA_TEST_ID.ARM_HEADER);
+
+    // WHEN the user drills down to the institution
+    await userEvent.click(screen.getByRole("button", { name: "Drill down" }));
+
+    // THEN expect the exposed users of the institution
+    await waitFor(() => expect(rowOf("exposed")).toHaveTextContent(formatNumber(givenExposedUsers)));
+    // AND each arm's figures to have been asked for only once its A/B tests were listed
+    expect(institutionEvents).toEqual([
+      "A/B tests listed",
+      ...givenInstitutionABTest.arms.map(() => "figures asked for"),
+    ]);
   });
 });

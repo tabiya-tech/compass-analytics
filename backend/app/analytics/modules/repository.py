@@ -106,6 +106,12 @@ class CompassModulesRepository(IModulesRepository):
     async def get_build_your_profile(
         self, institution_ids: list[str] | None, filters: ModuleAnalyticsFilters
     ) -> BuildYourProfileResponse:
+        """
+        :param institution_ids: the institutions in scope, or None for every institution. An empty scope is no
+                                institution, so no figures: the upstream would read no `institution_ids` as everyone
+        """
+        if institution_ids is not None and not institution_ids:
+            return _empty_build_your_profile(degraded=False)
         params: dict = {
             "start_date": filters.start_date.isoformat(),
             "end_date": filters.end_date.isoformat(),
