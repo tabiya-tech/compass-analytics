@@ -1,5 +1,7 @@
 # Compass Analytics — AI Agent Instructions
 
+The human contributor guide is [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Project Overview
 
 Compass Analytics is the partner-facing analytics dashboard for Tabiya Compass. It gives two kinds of users visibility
@@ -21,7 +23,8 @@ This is a monorepo with three top-level packages:
 compass-analytics/
 ├── frontend/          # React/TypeScript SPA (the dashboard itself)
 ├── backend/           # FastAPI + Pydantic API
-└── iac/               # Not yet implemented
+├── iac/               # Pulumi (Python) infrastructure on Google Cloud, see iac/README.md
+└── .githooks/         # commit-msg hook (Conventional Commits) and its regression tests
 ```
 
 There is no root-level orchestration tool (no Turborepo/Nx) — each subproject is a self-contained package with its
@@ -42,7 +45,7 @@ root [`run-before-merge.sh`](run-before-merge.sh) script.
 | Backend        | Python 3.11, FastAPI, Pydantic v2, Motor (async MongoDB), Poetry        |
 | Backend testing| pytest (pytest-asyncio, pytest-mock, pytest-repeat), in-memory MongoDB via `pymongo_inmemory` |
 | Backend linting| pylint (+ pylint-pydantic), bandit                                      |
-| Infrastructure | Not yet decided                                                        |
+| Infrastructure | Pulumi (Python), Google Cloud                                           |
 
 ## Design System
 
@@ -259,6 +262,60 @@ to fail), and Backend CI (bandit, pylint, pytest, Docker build — does not wait
 | `build-openapi-spec.yml`  | Exports the backend's OpenAPI schema as a shared artifact          |
 | `frontend-ci.yml`   | Frontend checks (test job + accessibility job); generates API types from the `build-openapi-spec` artifact before compiling |
 | `backend-ci.yml`    | Backend checks (bandit, pylint, pytest, Docker build)             |
+| `deploy.yml`        | Deploys the infrastructure and the app, on `main` or on a commit whose message contains `[pulumi up]` |
+| `pr-title.yml`      | Checks that the pull request title follows Conventional Commits, with the same script as the `commit-msg` hook |
+| `dependabot-auto-merge.yml` | Approves Dependabot's minor and patch updates, and turns on auto-merge for them |
+| `dependabot-jira.yml` | Creates a Jira ticket for Dependabot's security and major updates, and links it on the pull request |
+
+## Checks
+
+Run these from the directory of each subproject you changed. They match CI.
+
+`backend/`:
+
+```bash
+poetry run bandit -c bandit.yaml -r .
+poetry run pylint <files you changed>   # informational in CI; keep your files clean
+poetry run pytest -m "not smoke_test"
+```
+
+`frontend/`, after regenerating the API types (see "Local workflow" above):
+
+```bash
+yarn format:check   # fix with: yarn format
+yarn lint
+yarn compile
+yarn test
+yarn test:storybook
+yarn test:accessibility
+yarn build
+```
+
+`.githooks/`, from the root of the repository:
+
+```bash
+python3 -m unittest discover -s .githooks
+```
+
+`iac/` has no checks in CI.
+
+## Boundaries
+
+- Never commit secrets, `.env` files, `users.csv` files or credentials.
+- Never run `pulumi up`, or put `[pulumi up]` in a commit message, unless asked. Both deploy.
+- Don't run `smoke_test` tests unless asked. They run against a deployed environment.
+- Keep each pull request to one task, targeting `main`.
+- If the `commit-msg` hook rejects a commit, fix the message instead of using `git commit --no-verify`.
+
+## Commit messages and pull request titles
+
+Commit subjects and PR titles both follow [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<optional scope>): <description>`. PRs are squash-merged, so the PR title becomes the commit message on `main`. The `.githooks/commit-msg` hook checks commits, and `.github/workflows/pr-title.yml` runs the same script on PR titles. To check a title before opening a PR, run `python3 .githooks/commit-msg --title="<title>"`.
+
+- Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `style`, `revert`
+- Scope: optional and lowercase, e.g. `frontend`, `backend`, `iac`, `modules`, `jobseekers`, `deps`
+- Description: imperative, starts with a lowercase letter or digit, no trailing period. Aim for ≤72 characters in total (hard limit 100).
+- Reference the Jira key at the end of the subject or title, e.g. `feat(modules): compare A/B test arms (CORE-929)`, or `Closes #123` in the PR description.
+- Breaking change: add `!` before `:` and explain the migration under `BREAKING CHANGE:` in the commit body and PR description.
 
 ## Development Guidelines
 

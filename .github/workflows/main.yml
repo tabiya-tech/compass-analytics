@@ -11,6 +11,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The commit-msg hook, which also checks the pull request titles
+  commit-msg-hook:
+    name: Commit-msg hook tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Commit-msg hook tests
+        run: python3 -m unittest discover -s .githooks
+
   build-openapi-spec:
     uses: ./.github/workflows/build-openapi-spec.yml
     secrets: inherit
