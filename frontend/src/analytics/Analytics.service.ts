@@ -1,4 +1,6 @@
 import type {
+  ABTestsParams,
+  ABTestsResponse,
   AnalyticsParams,
   BuildYourProfileResponse,
   CareerExplorerResponse,
@@ -6,6 +8,7 @@ import type {
   DemographicsResponse,
   JobReadinessResponse,
   JobsResponse,
+  ModuleAnalyticsParams,
   ReachResponse,
 } from "@/analytics/analytics.types";
 
@@ -65,6 +68,14 @@ export class AnalyticsService {
     };
   }
 
+  private _moduleQueryParams(params: ModuleAnalyticsParams): Record<string, string | undefined> {
+    return {
+      ...this._analyticsQueryParams(params),
+      ab_test_key: params.ab_test_key ?? undefined,
+      arm: params.arm ?? undefined,
+    };
+  }
+
   private _demographicsQueryParams(params: DemographicsParams): Record<string, string | undefined> {
     return {
       start_date: params.start_date,
@@ -78,15 +89,26 @@ export class AnalyticsService {
     return this._fetch<ReachResponse>("/reach", token, this._analyticsQueryParams(params));
   }
 
+  /** With `ab_test_key` and `arm`, only for the users exposed to that arm of the A/B test, from their first exposure. */
   async getBuildYourProfile(
-    params: AnalyticsParams,
+    params: ModuleAnalyticsParams,
     token: string,
     options?: { signal?: AbortSignal }
   ): Promise<BuildYourProfileResponse> {
     return this._fetch<BuildYourProfileResponse>(
       "/modules/build-your-profile",
       token,
-      this._analyticsQueryParams(params),
+      this._moduleQueryParams(params),
+      options
+    );
+  }
+
+  /** The A/B tests users in scope were exposed to, with the users exposed to each arm. */
+  async getABTests(params: ABTestsParams, token: string, options?: { signal?: AbortSignal }): Promise<ABTestsResponse> {
+    return this._fetch<ABTestsResponse>(
+      "/ab-tests",
+      token,
+      { institution_id: params.institution_id ?? undefined },
       options
     );
   }

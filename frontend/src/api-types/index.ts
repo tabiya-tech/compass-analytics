@@ -62,6 +62,9 @@ export type CareerExplorerResponse = components["schemas"]["CareerExplorerRespon
 export type DemographicItem = components["schemas"]["DemographicItem"];
 export type DemographicChart = components["schemas"]["DemographicChart"];
 export type DemographicsResponse = components["schemas"]["DemographicsResponse"];
+export type ABTestArm = components["schemas"]["ABTestArm"];
+export type ABTest = components["schemas"]["ABTest"];
+export type ABTestsResponse = components["schemas"]["ABTestsResponse"];
 
 // ---- Individual query-parameter types: these endpoints take separate query parameters, not
 // one JSON body. Below, richer frontend shapes (jobseekers' filters, institutions' sort/search)
@@ -69,6 +72,9 @@ export type DemographicsResponse = components["schemas"]["DemographicsResponse"]
 
 export type AnalyticsParams = paths["/api/reach"]["get"]["parameters"]["query"];
 export type DemographicsParams = paths["/api/demographics"]["get"]["parameters"]["query"];
+// The shared filters, plus the A/B test arm (`ab_test_key` and `arm`) only the module endpoints take.
+export type ModuleAnalyticsParams = paths["/api/modules/{module_key}"]["get"]["parameters"]["query"];
+export type ABTestsParams = NonNullable<paths["/api/ab-tests"]["get"]["parameters"]["query"]>;
 
 type JobseekersQueryParams = NonNullable<paths["/api/jobseekers"]["get"]["parameters"]["query"]>;
 export type JobseekerSortKey = NonNullable<JobseekersQueryParams["sort_by"]>;

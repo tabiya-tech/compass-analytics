@@ -1,6 +1,8 @@
-from typing import Literal
+from typing import ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.shared.filters import AnalyticsFilters
 
 # module_key values this backend has an analytics slice for.
 SUPPORTED_MODULE_KEYS: frozenset[str] = frozenset({"build-your-profile", "job-readiness", "career-explorer", "jobs"})
@@ -16,6 +18,38 @@ UPSTREAM_PATH: dict[str, str] = {
     MODULE_KEY_CAREER_EXPLORER: "/analytics/modules/career-explorer",
     MODULE_KEY_JOBS: "/analytics/modules/jobs",
 }
+
+
+MODULE_KEY_BUILD_YOUR_PROFILE: Literal["build-your-profile"] = "build-your-profile"
+
+#: The modules whose upstream can limit its figures to the users exposed to an arm of an A/B test.
+AB_TEST_FILTERABLE_MODULE_KEYS: frozenset[str] = frozenset({MODULE_KEY_BUILD_YOUR_PROFILE})
+
+
+class ModuleAnalyticsFilters(AnalyticsFilters):
+    """
+    The shared filters, plus an A/B test arm: `ab_test_key` and `arm` (both, or neither) limit a module's figures to the
+    users exposed to that arm, counted from their first exposure. Only the modules in AB_TEST_FILTERABLE_MODULE_KEYS
+    take them; the others' upstream would ignore them and return everyone's figures as the arm's.
+    """
+
+    UPSTREAM_EXCLUDED_FIELDS: ClassVar[frozenset[str]] = AnalyticsFilters.UPSTREAM_EXCLUDED_FIELDS | {"ab_test_key", "arm"}
+
+    ab_test_key: str | None = Field(default=None, min_length=1, description="Limit to the users exposed to an arm of this A/B test")
+    arm: str | None = Field(default=None, min_length=1, description="The arm of `ab_test_key`")
+
+    @model_validator(mode="after")
+    def _validate_ab_test_arm(self) -> "ModuleAnalyticsFilters":
+        if (self.ab_test_key is None) != (self.arm is None):
+            raise ValueError("ab_test_key and arm must be given together")
+        return self
+
+    @property
+    def ab_test_params(self) -> dict[str, str]:
+        """The A/B test arm as the upstream query string takes it — nothing without one."""
+        if self.ab_test_key is None or self.arm is None:
+            return {}
+        return {"ab_test_key": self.ab_test_key, "arm": self.arm}
 
 
 class BuildYourProfileSummary(BaseModel):

@@ -275,6 +275,9 @@ export const buildYourProfileHandler = http.get(`${MODULES_API_BASE}/build-your-
   HttpResponse.json(stubBuildYourProfile)
 );
 
+/** No A/B tests by default, so the comparison stays hidden — stories and tests that compare arms override it. */
+export const abTestsHandler = http.get("/api/ab-tests", () => HttpResponse.json({ ab_tests: [], degraded: false }));
+
 /** Not in the dev worker, like /api/reach — exported individually so overriding stories can still include it. */
 export const demographicsHandler = http.get("/api/demographics", () => HttpResponse.json(stubDemographics));
 
@@ -300,6 +303,7 @@ export const handlers: HttpHandler[] = [
   http.post("/api/users/register", () => new HttpResponse(null, { status: 201 })),
   http.get("/api/reach", () => HttpResponse.json(stubReach)),
   buildYourProfileHandler,
+  abTestsHandler,
   demographicsHandler,
   careerExplorerHandler,
   jobsHandler,

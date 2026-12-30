@@ -3,6 +3,7 @@ import { http, HttpResponse, type JsonBodyType } from "msw";
 import { server } from "@/mocks/server";
 import { AnalyticsApiError, AnalyticsService } from "@/analytics/Analytics.service";
 import type {
+  ABTestsResponse,
   AnalyticsParams,
   BuildYourProfileResponse,
   CareerExplorerResponse,
@@ -160,6 +161,65 @@ describe("AnalyticsService", () => {
 
     // THEN the payload is returned as-is
     expect(actual).toEqual(givenBuildYourProfile);
+  });
+
+  it("should limit Build Your Profile to an A/B test arm when given one", async () => {
+    // GIVEN the module endpoint recording how it was called
+    const actualUrlOf = captureUrl("/api/modules/build-your-profile", givenBuildYourProfile);
+    // AND an arm of an A/B test
+    const givenABTestKey = "welcome_message";
+    const givenArm = "FRIENDLY_GREETING";
+
+    // WHEN Build Your Profile is fetched for that arm
+    await AnalyticsService.getInstance().getBuildYourProfile(
+      { ...givenParams, ab_test_key: givenABTestKey, arm: givenArm },
+      givenToken
+    );
+
+    // THEN the arm is sent along with the filters
+    const actualUrl = actualUrlOf();
+    expect(actualUrl.searchParams.get("ab_test_key")).toBe(givenABTestKey);
+    expect(actualUrl.searchParams.get("arm")).toBe(givenArm);
+    expect(actualUrl.searchParams.get("institution_id")).toBe(givenParams.institution_id);
+  });
+
+  it("should send no A/B test arm to Build Your Profile without one", async () => {
+    // GIVEN the module endpoint recording how it was called
+    const actualUrlOf = captureUrl("/api/modules/build-your-profile", givenBuildYourProfile);
+
+    // WHEN Build Your Profile is fetched without an arm
+    await AnalyticsService.getInstance().getBuildYourProfile(givenParams, givenToken);
+
+    // THEN no arm is sent
+    expect(actualUrlOf().searchParams.has("ab_test_key")).toBe(false);
+    expect(actualUrlOf().searchParams.has("arm")).toBe(false);
+  });
+
+  it("should list the A/B tests of the institution it was given", async () => {
+    // GIVEN the A/B tests endpoint recording how it was called
+    const givenABTests: ABTestsResponse = {
+      ab_tests: [
+        {
+          ab_test_key: "welcome_message",
+          bucket_version: 0,
+          unit: "user",
+          arms: [{ arm: "CONTROL", exposed_users: 3 }],
+        },
+      ],
+      degraded: false,
+    };
+    const actualUrlOf = captureUrl("/api/ab-tests", givenABTests);
+
+    // WHEN the A/B tests are listed for an institution
+    const actual = await AnalyticsService.getInstance().getABTests(
+      { institution_id: givenParams.institution_id },
+      givenToken
+    );
+
+    // THEN the endpoint is asked for that institution
+    expect(actualUrlOf().searchParams.get("institution_id")).toBe(givenParams.institution_id);
+    // AND its answer is returned as-is
+    expect(actual).toEqual(givenABTests);
   });
 
   it("should send the same filter set to the Career Explorer endpoint", async () => {

@@ -18,6 +18,7 @@ from app.analytics.modules.types import (
     MODULE_KEY_CAREER_EXPLORER,
     MODULE_KEY_JOB_READINESS,
     MODULE_KEY_JOBS,
+    ModuleAnalyticsFilters,
     UPSTREAM_PATH,
 )
 from app.shared.filters import AnalyticsFilters
@@ -75,7 +76,7 @@ def _empty_jobs(degraded: bool) -> JobsResponse:
 class IModulesRepository(ABC):
     @abstractmethod
     async def get_build_your_profile(
-        self, institution_ids: list[str] | None, filters: AnalyticsFilters
+        self, institution_ids: list[str] | None, filters: ModuleAnalyticsFilters
     ) -> BuildYourProfileResponse: ...
 
     @abstractmethod
@@ -104,8 +105,14 @@ class CompassModulesRepository(IModulesRepository):
         self._client = http_client
 
     async def get_build_your_profile(
-        self, institution_ids: list[str] | None, filters: AnalyticsFilters
+        self, institution_ids: list[str] | None, filters: ModuleAnalyticsFilters
     ) -> BuildYourProfileResponse:
+        """
+        :param institution_ids: the institutions in scope, or None for every institution. An empty scope is no
+                                institution, so no figures: the upstream would read no `institution_ids` as everyone
+        """
+        if institution_ids is not None and not institution_ids:
+            return _empty_build_your_profile(degraded=False)
         params: dict = {
             "start_date": filters.start_date.isoformat(),
             "end_date": filters.end_date.isoformat(),
@@ -117,6 +124,7 @@ class CompassModulesRepository(IModulesRepository):
             params["audience_segment"] = filters.audience_segment
         if filters.login_method:
             params["login_method"] = filters.login_method
+        params.update(filters.ab_test_params)
 
         try:
             data = await self._client.get("/analytics/modules/build-your-profile", params=params)

@@ -7,6 +7,11 @@ export type LoginMethod = ReachLoginMethod;
 export type {
   AnalyticsParams,
   DemographicsParams,
+  ModuleAnalyticsParams,
+  ABTestsParams,
+  ABTestArm,
+  ABTest,
+  ABTestsResponse,
   ReachSummary,
   TimeSeriesPoint,
   ReachResponse,
